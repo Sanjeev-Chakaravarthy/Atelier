@@ -1,4 +1,8 @@
 require('dotenv').config();
+const isProduction = process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL);
+if (isProduction && (!process.env.MONGODB_URI || !process.env.JWT_SECRET || !process.env.CLIENT_URL)) {
+  throw new Error('MONGODB_URI, JWT_SECRET, and CLIENT_URL must be configured in production');
+}
 const express = require('express');
 const mongoose = require('mongoose');
 const cors = require('cors');
@@ -47,7 +51,8 @@ app.use((err, req, res, next) => {
 
 // DB Connection
 const PORT = process.env.PORT || 5001;
-const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://localhost:27017/nexus-task-os';
+const MONGODB_URI = process.env.MONGODB_URI || (!isProduction ? 'mongodb://localhost:27017/nexus-task-os' : undefined);
+if (!MONGODB_URI) throw new Error('MONGODB_URI environment variable is required');
 
 mongoose
   .connect(MONGODB_URI)
