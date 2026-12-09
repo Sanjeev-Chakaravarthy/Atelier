@@ -104,7 +104,7 @@ global.logToDB = async (type, data) => {
 // Protect diagnostic log endpoints; they may contain sensitive operational details.
 const logsAdminToken = process.env.LOGS_ADMIN_TOKEN;
 const requireLogsAdmin = (req, res, next) => {
-  const supplied = req.get('authorization')?.replace(/^Bearer\\s+/i, '');
+  const supplied = req.get('authorization')?.replace(/^Bearer\s+/i, '');
   if (!logsAdminToken || !supplied) return res.sendStatus(404);
   const expectedBuffer = Buffer.from(logsAdminToken);
   const suppliedBuffer = Buffer.from(supplied);
