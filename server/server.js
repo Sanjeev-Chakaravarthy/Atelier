@@ -1,4 +1,8 @@
 require('dotenv').config();
+const isProduction = process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL);
+if (isProduction && (!process.env.MONGODB_URI || !process.env.JWT_SECRET || !process.env.CLIENT_URL)) {
+  throw new Error('MONGODB_URI, JWT_SECRET, and CLIENT_URL must be configured in production');
+}
 global.fallbackLogs = [];
 const express = require('express');
 const mongoose = require('mongoose');
@@ -39,7 +43,8 @@ const connectDB = async () => {
   if (cachedDbConnection) {
     return cachedDbConnection;
   }
-  const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://localhost:27017/nexus-task-os';
+  const MONGODB_URI = process.env.MONGODB_URI || (!isProduction ? 'mongodb://localhost:27017/nexus-task-os' : undefined);
+  if (!MONGODB_URI) throw new Error('MONGODB_URI environment variable is required');
   cachedDbConnection = await mongoose.connect(MONGODB_URI);
   console.log('✅ MongoDB connected (serverless)');
   return cachedDbConnection;
