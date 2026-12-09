@@ -6,6 +6,7 @@ const cors = require('cors');
 const helmet = require('helmet');
 const morgan = require('morgan');
 const rateLimit = require('express-rate-limit');
+const crypto = require('crypto');
 
 const authRoutes = require('./routes/auth');
 const taskRoutes = require('./routes/tasks');
@@ -95,8 +96,21 @@ global.logToDB = async (type, data) => {
   }
 };
 
+// Protect diagnostic log endpoints; they may contain sensitive operational details.
+const logsAdminToken = process.env.LOGS_ADMIN_TOKEN;
+const requireLogsAdmin = (req, res, next) => {
+  const supplied = req.get('authorization')?.replace(/^Bearer\\s+/i, '');
+  if (!logsAdminToken || !supplied) return res.sendStatus(404);
+  const expectedBuffer = Buffer.from(logsAdminToken);
+  const suppliedBuffer = Buffer.from(supplied);
+  if (expectedBuffer.length !== suppliedBuffer.length || !crypto.timingSafeEqual(expectedBuffer, suppliedBuffer)) {
+    return res.sendStatus(404);
+  }
+  next();
+};
+
 // Route to inspect production logs
-app.get('/api/vercel-logs', async (req, res) => {
+app.get('/api/vercel-logs', requireLogsAdmin, async (req, res) => {
   try {
     const isDbConnected = mongoose.connection.readyState === 1 && mongoose.connection.db;
     let dbLogs = [];
@@ -123,7 +137,7 @@ app.get('/api/vercel-logs', async (req, res) => {
 });
 
 // Route to clear production logs
-app.delete('/api/vercel-logs', async (req, res) => {
+app.delete('/api/vercel-logs', requireLogsAdmin, async (req, res) => {
   try {
     if (global.fallbackLogs) {
       global.fallbackLogs = [];
