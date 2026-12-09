@@ -1,4 +1,8 @@
 require('dotenv').config();
+const isProduction = process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL);
+if (isProduction && (!process.env.MONGODB_URI || !process.env.JWT_SECRET || !process.env.CLIENT_URL)) {
+  throw new Error('MONGODB_URI, JWT_SECRET, and CLIENT_URL must be configured in production');
+}
 global.fallbackLogs = [];
 const express = require('express');
 const mongoose = require('mongoose');
@@ -38,7 +42,8 @@ const connectDB = async () => {
   if (cachedDbConnection) {
     return cachedDbConnection;
   }
-  const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://localhost:27017/nexus-task-os';
+  const MONGODB_URI = process.env.MONGODB_URI || (!isProduction ? 'mongodb://localhost:27017/nexus-task-os' : undefined);
+  if (!MONGODB_URI) throw new Error('MONGODB_URI environment variable is required');
   cachedDbConnection = await mongoose.connect(MONGODB_URI);
   console.log('✅ MongoDB connected (serverless)');
   return cachedDbConnection;
@@ -95,8 +100,19 @@ global.logToDB = async (type, data) => {
   }
 };
 
+// Protect diagnostic log endpoints; they may contain sensitive operational details.
+const logsAdminToken = process.env.LOGS_ADMIN_TOKEN;
+const requireLogsAdmin = (req, res, next) => {
+  const supplied = req.get('authorization')?.replace(/^Bearer\s+/i, '');
+  if (!logsAdminToken || !supplied) return res.sendStatus(404);
+  const expectedBuffer = Buffer.from(logsAdminToken);
+  const suppliedBuffer = Buffer.from(supplied);
+  if (expectedBuffer.length !== suppliedBuffer.length || !crypto.timingSafeEqual(expectedBuffer, suppliedBuffer)) return res.sendStatus(404);
+  next();
+};
+
 // Route to inspect production logs
-app.get('/api/vercel-logs', async (req, res) => {
+app.get('/api/vercel-logs', requireLogsAdmin, async (req, res) => {
   try {
     const isDbConnected = mongoose.connection.readyState === 1 && mongoose.connection.db;
     let dbLogs = [];
@@ -123,7 +139,7 @@ app.get('/api/vercel-logs', async (req, res) => {
 });
 
 // Route to clear production logs
-app.delete('/api/vercel-logs', async (req, res) => {
+app.delete('/api/vercel-logs', requireLogsAdmin, async (req, res) => {
   try {
     if (global.fallbackLogs) {
       global.fallbackLogs = [];
