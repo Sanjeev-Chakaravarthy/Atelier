@@ -21,3 +21,9 @@ client/dist/
 .DS_Store
 Thumbs.db
 config.bat
+
+# Local environment secrets
+.env
+.env.*
+!.env.example
+!.env.*.example
